@@ -52,7 +52,7 @@ jobs:
         run: pnpm run build
       - name: repo-map, prompt-builder, git-context, config and status specs
         if: always() && matrix.name == 'fix'
-        run: pnpm test:ava source/conversation/repo-map-context.spec.ts source/conversation/prompt-builder.spec.ts source/conversation/git-context.spec.ts source/components/status.spec.tsx 'source/config/*.spec.ts'
+        run: pnpm test:ava source/conversation/repo-map-context.spec.ts source/conversation/prompt-builder.spec.ts source/conversation/git-context.spec.ts source/components/status.spec.tsx 'source/config/*.spec.ts' source/repo-map/index.spec.ts source/commands/repomap.spec.tsx
       - name: full ava suite
         if: always()
         run: pnpm test:ava 2>&1 | tee ava.log; exit ${PIPESTATUS[0]}
