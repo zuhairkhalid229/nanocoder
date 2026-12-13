@@ -27,6 +27,14 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: regenerate the config schema
+        if: matrix.name == 'fix'
+        run: pnpm generate:schema && git diff --stat -- schemas/
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'fix'
+        with:
+          name: schema
+          path: schemas/agents.config.schema.json
       - name: format
         if: always()
         run: pnpm test:format
@@ -99,9 +107,11 @@ jobs:
           NANOCODER_TRUST_DIRECTORY: '1'
           STUB_LOG_DIR: ${{ github.workspace }}/stub-log
         run: |
+          set +e
+          echo "unrewritten @/app imports in dist/cli.js: $(grep -c "'@/app" dist/cli.js)"
           node ../ci/.github/realtest-2716/stub-server.mjs > ../stub.out 2>&1 &
           sleep 1
-          timeout 180 node dist/cli.js --provider stub --model stub-model run --plain "Give me a one-line overview of this repository." > ../run.out 2> ../run.err; echo "exit=$?"
+          timeout 180 pnpm exec tsx source/cli.tsx --provider stub --model stub-model run --plain "Give me a one-line overview of this repository." > ../run.out 2> ../run.err; echo "exit=$?"
           echo '--- stdout'; tail -20 ../run.out; echo '--- stderr'; tail -30 ../run.err
       - name: what the model received
         if: always()
