@@ -1,0 +1,116 @@
+name: check-2716
+on:
+  push:
+    branches: [ci/check-2716]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: checks (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            ref: ecf98fd2690788f8add9f20c925e5f2c64cc68ec
+          - name: fix
+            ref: feat/2716-repo-map-prompt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: format
+        if: always()
+        run: pnpm test:format
+      - name: types
+        if: always()
+        run: pnpm test:types
+      - name: lint
+        if: always()
+        run: pnpm test:lint
+      - name: knip
+        if: always()
+        run: pnpm test:knip
+      - name: build
+        if: always()
+        run: pnpm run build
+      - name: repo-map, prompt-builder, git-context, config and status specs
+        if: always() && matrix.name == 'fix'
+        run: pnpm test:ava source/conversation/repo-map-context.spec.ts source/conversation/prompt-builder.spec.ts source/conversation/git-context.spec.ts source/components/status.spec.tsx 'source/config/*.spec.ts'
+      - name: full ava suite
+        if: always()
+        run: pnpm test:ava 2>&1 | tee ava.log; exit ${PIPESTATUS[0]}
+      - name: ava summary
+        if: always()
+        run: grep -E "tests? (passed|failed)|known failure|skipped|✘" ava.log | tail -60 || true
+
+  realtest:
+    name: real run (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            ref: ecf98fd2690788f8add9f20c925e5f2c64cc68ec
+          - name: fix
+            ref: feat/2716-repo-map-prompt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ci
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: app
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: install and build
+        working-directory: app
+        run: pnpm install --frozen-lockfile && pnpm run build
+      - name: project config (stub provider, repo map on, maxTokens above the 3% clamp)
+        working-directory: app
+        run: |
+          cat > agents.config.json <<'JSON'
+          {
+            "nanocoder": {
+              "providers": [
+                {"name": "stub", "baseUrl": "http://127.0.0.1:8099/v1", "models": ["stub-model"], "contextWindow": 20000}
+              ],
+              "repoMap": {"enabled": true, "maxTokens": 4096}
+            }
+          }
+          JSON
+      - name: run nanocoder against the stub model
+        working-directory: app
+        env:
+          NANOCODER_TRUST_DIRECTORY: '1'
+          STUB_LOG_DIR: ${{ github.workspace }}/stub-log
+        run: |
+          node ../ci/.github/realtest-2716/stub-server.mjs > ../stub.out 2>&1 &
+          sleep 1
+          timeout 180 node dist/cli.js --provider stub --model stub-model run --plain "Give me a one-line overview of this repository." > ../run.out 2> ../run.err; echo "exit=$?"
+          echo '--- stdout'; tail -20 ../run.out; echo '--- stderr'; tail -30 ../run.err
+      - name: what the model received
+        if: always()
+        run: python3 ci/.github/realtest-2716/summarize.py stub-log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realtest-${{ matrix.name }}
+          path: |
+            stub-log
+            run.out
+            run.err
