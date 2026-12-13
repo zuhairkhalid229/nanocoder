@@ -53,6 +53,7 @@ import {DEFAULT_INSTRUCTION_FILES} from '@/types/config';
 import {FIREWALL_DEFAULTS, resolveFirewallConfig} from '@/types/firewall';
 import {stripUtf8Bom} from '@/utils/strip-utf8-bom';
 import {isObject} from '@/utils/type-helpers';
+import {DEFAULT_REPO_MAP_TOKENS} from '@/repo-map/index';
 
 /**
  * Where a value came from, in ascending precedence. `default` is a built-in
@@ -595,6 +596,12 @@ function blockSpecs(cwd?: string): BlockSpec[] {
 			file: agents,
 			effective: config.gitContext,
 			leaf: true,
+		},
+		{
+			path: ['nanocoder', 'repoMap'],
+			file: agents,
+			effective: config.repoMap,
+			defaults: {enabled: false, maxTokens: DEFAULT_REPO_MAP_TOKENS},
 		},
 		{
 			path: ['nanocoder', 'promptLanes'],
